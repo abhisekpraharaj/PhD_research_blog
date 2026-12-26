@@ -29,17 +29,23 @@ void calculatev11() {
   TFile *fin = TFile::Open("../QM_19_GeV_chg_hadrons.root","READ");
   if (!fin || fin->IsZombie()) { cout<<"File not found\n"; return; }
   
-  
-  TH3F *hsame = (TH3F*) fin->Get("Same_8");
-  TH3F *hmix  = (TH3F*) fin->Get("Mixed_8");
+  TH3F *hsame = (TH3F*) fin->Get("Same_6");
+  TH3F *hmix  = (TH3F*) fin->Get("Mixed_6");
   if (!hsame || !hmix) { cout<<"Histograms not found\n"<<endl;}
   
-  TH3F *hsame7 = (TH3F*) fin->Get("Same_7");
-  TH3F *hmix7  = (TH3F*) fin->Get("Mixed_7");
-  if (!hsame7 || !hmix7) { cout<<"Histograms not found\n"<<endl;}
+  TH3F *hsame5 = (TH3F*) fin->Get("Same_5");
+  TH3F *hmix5 = (TH3F*) fin->Get("Mixed_5");
+  if (!hsame5 || !hmix5) { cout<<"Histograms not found\n"<<endl;}
+  
+  TH3F *hsame4 = (TH3F*) fin->Get("Same_4");
+  TH3F *hmix4 = (TH3F*) fin->Get("Mixed_4");
+  if (!hsame4 || !hmix4) { cout<<"Histograms not found\n"<<endl;}
 
-  hsame->Add(hsame7,1);
-  hmix ->Add(hmix7,1);
+  hsame->Add(hsame5,1);
+  hsame->Add(hsame4,1);
+  
+   hmix->Add(hmix5,1);
+   	 hmix->Add(hmix4,1);
   
   //Reference Mean
   for(int i= 0; i<Na; i++){
@@ -120,7 +126,6 @@ void calculatev11() {
 	v11[ia][ib] = 0;
 	errv[ia][ib] = 0;
       }
-
       
       delete h_same;
       delete h_mix;
@@ -186,9 +191,6 @@ double ComputeChi2(const double* v1a, const double* v1b, double K) {
   return chi2;
 }
 
-
-
-
 // ------------------ MINUIT FCN ------------------
 void fcn(Int_t& npar, Double_t* grad, Double_t& f, Double_t* par, Int_t iflag) {
   double v1b[Nb];
@@ -204,27 +206,50 @@ void fcn(Int_t& npar, Double_t* grad, Double_t& f, Double_t* par, Int_t iflag) {
 
 // ------------------ MAIN FIT ------------------
 void doFit() {
- 
-    //==============================================================//
-    //              MINUIT FIT: v1b parameters + K constant          //
-    //==============================================================//
+  //==============================================================//
+  //              MINUIT FIT: v1b parameters + K constant          //
+  //==============================================================//
   
-    // Create Minuit instance with (Nb + 1) parameters
-    TMinuit *gMinuit = new TMinuit(Nb + 1);
-    gMinuit->SetFCN(fcn);   // Set user-defined chi-square (fcn) function
-   
-    //==============================================================//
-    //               Define fit parameters and limits                //
-    //==============================================================//
-    //define parameters: v1b[j] + K
   
-    for (int j = 0; j < Nb; j++){
-      gMinuit->DefineParameter(j, Form("v1b[%d]", j),-0.01,0.0001,-0.3,0.29);
-    }
-    //-0.001, 1e-4, -0.03, 0.06); -0.001, 1e-3, -0.03, 0.06 ........-0.001, 1e-3, -0.06, 0.06
-    gMinuit->DefineParameter(Nb, "K", 0.0012, 0.000010, -0.1, 0.1); //-0.0015, 1e-5, -0.1, 0.1
+	Double_t arglist[2] = {10000, 0.01};
+	Int_t ierflg = 0;
 
-    gMinuit->Migrad();
+	
+  // Create Minuit instance with (Nb + 1) parameters
+  TMinuit *gMinuit = new TMinuit(Nb + 1);
+  gMinuit->SetFCN(fcn);   // Set user-defined chi-square (fcn) function
+   
+  //==============================================================//
+  //               Define fit parameters and limits                //
+  //==============================================================//
+  //define parameters: v1b[j] + K
+  for (int j = 0; j < Nb; j++) {
+      double initialValue = -0.01;
+
+   //   if (j == 5) initialValue = 0.007;
+    //  if (j == 6) initialValue = 0.019;
+
+      gMinuit->DefineParameter(
+          j,
+          Form("v1b[%d]", j),
+          initialValue,
+          0.001,
+          -0.03,
+          0.29
+      );
+  }
+
+ // gMinuit->FixParameter(5);
+  //gMinuit->FixParameter(6);
+  //-0.001, 1e-4, -0.03, 0.06); -0.001, 1e-3, -0.03, 0.06 ........-0.001, 1e-3, -0.06, 0.06
+  gMinuit->DefineParameter(Nb, "K", 0.003, 0.0001, 0.0, 0.003); //-0.0015, 1e-5, -0.1, 0.1
+
+  
+ // gMinuit->mnexcm("MIGRAD", arglist, 2, ierflg);
+
+  cout << "MIGRAD status = " << ierflg << endl;
+  gMinuit->Migrad();
+  
 
   //==============================================================//
   //                   Extract fitted parameters                   //
@@ -250,37 +275,10 @@ void doFit() {
   double v1a_best[Na];
   ComputeV1a(v1a_best, v1b_best, K_best);
   
- // int ndata = Na * Nb;
- // int npar  = Na + Nb + 1;
- // int ndf   = ndata - npar;
-  
-
-
- 
-  
-  
+  int ndata = Na * Nb;
+  int npar  = Nb + 1;
+  int ndf   = ndata - npar;
   double chi2 = ComputeChi2(v1a_best, v1b_best, K_best);
-  
- 
-
-  Double_t amin, edm, errdef;
-  Int_t nvpar, nparx, icstat;
-  
-  gMinuit->mnstat(amin, edm, errdef, nvpar, nparx, icstat);
-  
-  int ncells = 0;
-  for (int i = 0; i < Na; i++)
-    for (int j = 0; j < Nb; j++)
-      if (errv[i][j] > 0) ncells++;
-
-  int nEff = nvpar + Na;                 // variable v1b + K, plus the 5 profiled v1a
-  if (nvpar == Nb + 1) nEff -= 1;        // nothing anchored: one flat direction
-  int ndf = ncells - nEff;
-  
-  std::cout << "Chi2 = " << amin << std::endl;
-  std::cout << "EDM  = " << edm << std::endl;
-  std::cout << "ErrDef = " << errdef << std::endl;
-  std::cout << "Status = " << icstat << std::endl;
   
   //==============================================================//
   //                    Print final results                        //
@@ -293,6 +291,16 @@ void doFit() {
   cout << "ndf    = " << ndf   << endl;
   cout << "Chi2/ndf = " << chi2 / ndf << endl;
   cout << "----------------------------------------" << endl;
+
+  Double_t amin, edm, errdef;
+  Int_t nvpar, nparx, icstat;
+  
+  gMinuit->mnstat(amin, edm, errdef, nvpar, nparx, icstat);
+  
+  std::cout << "Chi2 = " << amin << std::endl;
+  std::cout << "EDM  = " << edm << std::endl;
+  std::cout << "ErrDef = " << errdef << std::endl;
+  std::cout << "Status = " << icstat << std::endl;
   
   
   for (int j = 0; j < Nb; j++) {
